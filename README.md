@@ -79,6 +79,12 @@ What changed:
 - The refusal now talks about the deal, not the message.
 - The test has a fifth check, "asked only once about each deal", and a stubborn scripted model that repeats the mistake. It fails that check on the old code and passes on the new code.
 
+## The weekly check
+
+`weekly_check.py` runs by itself every Sunday through GitHub Actions. If deals have been quiet for more than 7 days, it opens an issue, or adds a comment if last week's issue is still open. It only reads from HubSpot and uses no AI model, because counting days doesn't need one.
+
+It needs `HUBSPOT_TOKEN` as a repository secret. The issues are as public as the repository, so use made-up data only.
+
 ## Limits
 
 - It reads up to 100 deals.
@@ -88,5 +94,4 @@ What changed:
 ## Next
 
 - Score the real model again with the fifth check
-- A weekly check that runs by itself
 - A log of every step, with time and token use

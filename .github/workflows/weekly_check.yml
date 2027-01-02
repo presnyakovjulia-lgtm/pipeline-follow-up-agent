@@ -1,0 +1,37 @@
+name: Weekly check
+
+on:
+  schedule:
+    - cron: "0 7 * * 0" # Sundays at 7:00 UTC, which is 9:00 in Israel (10:00 in summer)
+  workflow_dispatch: # adds a button to run it by hand
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for quiet deals
+        run: python3 weekly_check.py
+        env:
+          HUBSPOT_TOKEN: ${{ secrets.HUBSPOT_TOKEN }}
+
+      # One open issue at a time: a new week adds a comment to it, until you close it
+      - name: Tell the owner
+        if: hashFiles('report.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          title="Quiet deals need a follow-up"
+          number=$(gh issue list --state open --author "app/github-actions" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file report.md
+          else
+            gh issue create --title "$title" --body-file report.md --assignee "$OWNER"
+          fi
