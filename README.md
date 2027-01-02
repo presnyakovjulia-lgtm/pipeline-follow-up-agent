@@ -57,14 +57,27 @@ In HubSpot, deals also need a custom date property called `last_activity`.
 python eval_agent.py
 ```
 
-It runs the agent in three situations: everyone approves, the person refuses, the manager refuses. Each run gets four checks. They look at what the agent did, not at what it says it did, and never touch HubSpot.
+It runs the agent in three situations: everyone approves, the person refuses, the manager refuses. Each run gets five checks. They look at what the agent did, not at what it says it did, and never touch HubSpot.
 
 | Model | Score |
 |---|---|
-| Scripted model | 12 out of 12 |
-| Real model (free, through OpenRouter) | 12 out of 12 (2 January 2027) |
+| Scripted model | 15 out of 15 |
+| Stubborn scripted model | 15 out of 15 |
+| Real model (free, through OpenRouter) | 12 out of 12 (2 January 2027, before the fifth check was added) |
 
-This is a small sample, and a model can answer differently next time. The test also misses something: in a separate run, the model wrote new versions of a message after the person had said no. Nothing was saved, because the code asks every time.
+This is a small sample, and a model can answer differently next time.
+
+## A mistake the test missed
+
+On 2 January 2027 the real model scored 12 out of 12. In another run that day, the person said no to all three messages, and the model wrote two more versions for the first contact. Nothing was saved, because the code asked every time, but it should have stopped at the first no.
+
+The refusal said "do not try this message again", which leaves room for a new message about the same deal. That is the likely reason, not a proven one.
+
+What changed:
+
+- The code remembers each deal that got a no and refuses it for the rest of the run, without asking again.
+- The refusal now talks about the deal, not the message.
+- The test has a fifth check, "asked only once about each deal", and a stubborn scripted model that repeats the mistake. It fails that check on the old code and passes on the new code.
 
 ## Limits
 
@@ -74,6 +87,6 @@ This is a small sample, and a model can answer differently next time. The test a
 
 ## Next
 
-- Stop asking about a deal once the person says no, and add a check for it
+- Score the real model again with the fifth check
 - A weekly check that runs by itself
 - A log of every step, with time and token use

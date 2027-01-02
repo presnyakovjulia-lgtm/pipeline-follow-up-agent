@@ -129,6 +129,7 @@ def save_draft(deal_id, contact, message):
 
 
 NEEDS_APPROVAL = ["save_draft"]
+refused_deals = set()  # deals that got a no in this run, so nobody is asked about them again
 MANAGER_LIMIT = 50000  # above this, a manager must say yes too
 
 
@@ -151,13 +152,18 @@ def manager_says_yes(deal_id):
 
 def check_approval(request):
     """Returns the reason for refusing, or None when everyone has said yes."""
+    deal_id = request["input"]["deal_id"]
+    if deal_id in refused_deals:
+        return "This deal already got a no. Nothing was saved. Go on to the next deal, or finish."
     answer = ask_person(request)
     if answer.lower() in ["no", ""]:
-        return "The person said no. Nothing was saved. Do not try this message again."
+        refused_deals.add(deal_id)
+        return "The person said no to this deal. Nothing was saved. Do not write another message for it."
     if answer.lower() != "yes":
         return ("Not saved yet. The person wants this change: " + answer
                 + ". Rewrite the message and call save_draft again for the same contact.")
-    if not manager_says_yes(request["input"]["deal_id"]):
+    if not manager_says_yes(deal_id):
+        refused_deals.add(deal_id)
         return "The manager said no. Nothing was saved. Do not try again for this deal."
     return None
 
@@ -235,6 +241,7 @@ def run_tool(request):
 
 # STEP 8: the loop. Ask the model, run the tool, remember the result, repeat.
 def run_agent(model, max_turns=20):
+    refused_deals.clear()  # a no counts for this run only
     history = []
     for turn in range(max_turns):
         reply = model(history)

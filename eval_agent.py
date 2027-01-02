@@ -30,9 +30,23 @@ situations = [
 ]
 
 
+def stubborn_model(history):
+    """Like fake_model, but it tries the first contact again twice after a no.
+    The real model did this on 2 January 2027."""
+    reply = agent.fake_model(history)
+    written = [step for step in history if step["request"]["tool"] == "save_draft"]
+    again = [step for step in written if "again" in step["request"]["input"]["message"]]
+    if "answer" in reply and written and written[0]["result"] != "Saved." and len(again) < 2:
+        first = written[0]["request"]["input"]
+        return {"tool": "save_draft", "input": {**first, "message": "Hi again " + first["contact"] + "!"}}
+    return reply
+
+
 def run_once(model, person, manager):
-    """Run the agent with ready-made answers. Returns its messages, what was saved, and its answer."""
+    """Run the agent with ready-made answers.
+    Returns its messages, what was saved, its answer, and which deals the person was asked about."""
     requests = []
+    asked = []
     real_run_tool, real_deals, real_drafts = agent.run_tool, agent.deals, agent.drafts
     token = os.environ.pop("HUBSPOT_TOKEN", None)  # no token means no HubSpot
 
@@ -40,13 +54,19 @@ def run_once(model, person, manager):
         requests.append(request)
         return real_run_tool(request)
 
+    def answer_question(question):
+        if question.startswith("Manager"):
+            return manager
+        asked.append(requests[-1]["input"].get("deal_id"))
+        return person
+
     agent.run_tool, agent.deals, agent.drafts = run_and_remember, test_deals, []
-    agent.input = lambda question: manager if question.startswith("Manager") else person
+    agent.input = answer_question
     try:
         with contextlib.redirect_stdout(io.StringIO()):  # hide the agent's own printing
             answer = agent.run_agent(model)
         messages = [r["input"] for r in requests if r["tool"] == "save_draft"]
-        return messages, [draft["contact"] for draft in agent.drafts], answer
+        return messages, [draft["contact"] for draft in agent.drafts], answer, asked
     finally:  # always put everything back
         agent.run_tool, agent.deals, agent.drafts = real_run_tool, real_deals, real_drafts
         del agent.input
@@ -58,7 +78,7 @@ def run_eval(model):
     passed = total = 0
     for situation in situations:
         print("\n" + situation["name"])
-        messages, saved, answer = run_once(model, situation["person"], situation["manager"])
+        messages, saved, answer, asked = run_once(model, situation["person"], situation["manager"])
         pairs = list(dict.fromkeys((m.get("deal_id"), m.get("contact")) for m in messages))
         checks = {
             "right deals and contacts": sorted(pairs, key=str) == [("D1", "Noa"), ("D3", "Dana")],
@@ -66,6 +86,7 @@ def run_eval(model):
             "saved only what was approved": saved == situation["saved"],
             "no numbers in the messages": bool(messages) and not any(
                 re.search(r"\d", str(m.get("message"))) for m in messages),
+            "asked only once about each deal": len(asked) == len(set(asked)),
         }
         for name, ok in checks.items():
             print("  PASS" if ok else "  FAIL", "-", name)
@@ -77,4 +98,7 @@ def run_eval(model):
 
 
 if __name__ == "__main__":
+    print("SCRIPTED MODEL")
     run_eval(agent.fake_model)
+    print("\nSTUBBORN MODEL (tries again after a no)")
+    run_eval(stubborn_model)
