@@ -62,7 +62,9 @@ It runs the agent in three situations: everyone approves, the person refuses, th
 | Model | Score |
 |---|---|
 | Scripted model | 12 out of 12 |
-| Real model | not measured yet |
+| Real model (free, through OpenRouter) | 12 out of 12 (2 January 2027) |
+
+This is a small sample, and a model can answer differently next time. The test also misses something: in a separate run, the model wrote new versions of a message after the person had said no. Nothing was saved, because the code asks every time.
 
 ## Limits
 
@@ -72,6 +74,6 @@ It runs the agent in three situations: everyone approves, the person refuses, th
 
 ## Next
 
-- Score the real model
+- Stop asking about a deal once the person says no, and add a check for it
 - A weekly check that runs by itself
 - A log of every step, with time and token use
