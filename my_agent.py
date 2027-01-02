@@ -239,16 +239,46 @@ def run_tool(request):
         return "Error: " + type(error).__name__ + ": " + str(error)
 
 
+# STEP 13: the log. One line for each thing that happened in the last run.
+run_log = []
+
+
+def add_to_log(what, started, tokens=None):
+    tokens = tokens or {}
+    run_log.append({"what": what, "seconds": time.time() - started,
+                    "read": tokens.get("prompt_tokens") or 0,
+                    "written": tokens.get("completion_tokens") or 0})
+
+
+def print_log():
+    print("Step  Seconds  Tokens read  Tokens written  What happened")
+    for number, line in enumerate(run_log, start=1):
+        print(f"{number:>4}  {line['seconds']:>7.1f}  {line['read']:>11}  {line['written']:>14}  {line['what']}")
+    print("Total:", round(sum(line["seconds"] for line in run_log), 1), "seconds,",
+          sum(line["read"] for line in run_log), "tokens read,",
+          sum(line["written"] for line in run_log), "tokens written")
+
+
 # STEP 8: the loop. Ask the model, run the tool, remember the result, repeat.
 def run_agent(model, max_turns=20):
     refused_deals.clear()  # a no counts for this run only
+    run_log.clear()
     history = []
     for turn in range(max_turns):
+        started = time.time()
         reply = model(history)
+        tokens = reply.pop("tokens", None)  # for the log only, the model doesn't need it
         if "answer" in reply:
+            add_to_log("model gave its answer", started, tokens)
             return reply["answer"]
+        given = reply["input"] if isinstance(reply["input"], dict) else {}
+        name = given.get("contact") or given.get("account_id") or ""
+        add_to_log("model asked for " + reply["tool"] + " " + str(name), started, tokens)
         print("Turn", turn + 1, "- model asks for:", reply["tool"], reply["input"])
+        started = time.time()  # for save_draft this includes waiting for a person
         result = run_tool(reply)
+        short = str(len(result)) + " deals" if isinstance(result, list) else str(result)[:70]
+        add_to_log("tool result: " + short, started)
         history.append({"request": reply, "result": result})
     return "Stopped: too many turns."
 
@@ -288,7 +318,7 @@ def ask_openrouter(body):
             data = call_api("https://openrouter.ai/api/v1/chat/completions",
                             os.environ["OPENROUTER_API_KEY"], {**body, "model": name}, tries=2)
             if data.get("choices"):
-                return data["choices"][0]["message"]
+                return {**data["choices"][0]["message"], "usage": data.get("usage")}
             problem = json.dumps(data)[:200]
         except RuntimeError as error:
             problem = str(error)
@@ -306,10 +336,11 @@ def real_model(history):
     }} for tool in tool_descriptions]
     message = ask_openrouter({"messages": build_messages(history), "tools": menu,
                               "parallel_tool_calls": False})
+    tokens = message.get("usage")
     if message.get("tool_calls"):
         call = message["tool_calls"][0]["function"]  # one tool per turn keeps it simple
-        return {"tool": call["name"], "input": json.loads(call["arguments"] or "{}")}
-    return {"answer": message.get("content") or "(the model sent an empty answer)"}
+        return {"tool": call["name"], "input": json.loads(call["arguments"] or "{}"), "tokens": tokens}
+    return {"answer": message.get("content") or "(the model sent an empty answer)", "tokens": tokens}
 
 
 if __name__ == "__main__":
@@ -320,3 +351,5 @@ if __name__ == "__main__":
     print("Saved drafts:", len(drafts))
     for draft in drafts:
         print("-", draft["contact"] + ":", draft["message"])
+    print()
+    print_log()
